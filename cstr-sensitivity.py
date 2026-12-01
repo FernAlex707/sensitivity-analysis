@@ -5,9 +5,9 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.5
+#       jupytext_version: 1.19.6
 #   kernelspec:
-#     display_name: Python 3
+#     display_name: Python 3 (ipykernel)
 #     language: python
 #     name: python3
 # ---
@@ -60,6 +60,9 @@
 #   together and push. Before your final commit, use **Restart & Run All** and check the results.
 # - **Answer the questions in words**, in the markdown cells marked *Answer*. A sentence or
 #   two each.
+
+# %%
+# %pip install "SALib==1.6.0"
 
 # %%
 from importlib.metadata import version
@@ -211,6 +214,56 @@ print(f'Base case: X = {X0:.3f}, T = {T0:.1f} K')
 # the conversion rise and then fall?
 
 # %%
+# I used AI to write the for loop
+
+# Setting up the conversion and temperature values
+T_cool_values = np.arange(320, 401, 1)
+X_values = []
+T_values = []
+
+# Putting the CSTR model into a loop for each coolant temperature
+for t in T_cool_values:
+    X, T = cstr_steady_state(**dict(base, T_cool=t))
+    X_values.append(X)
+    T_values.append(T)
+
+# Plotting conversion vs coolant temperature
+plt.figure()
+plt.plot(T_cool_values, X_values)
+plt.axvline(373, color='red', linestyle='--')
+plt.axvspan(373, 400, alpha=0.2, color='gray', label='Model Extrapolation')
+plt.xlabel('Coolant Temperature (K)')
+plt.ylabel('Conversion')
+plt.title('Conversion vs Coolant Temperature')
+plt.legend()
+plt.grid()
+plt.show()
+
+# Plotting reactor temperature vs coolant temperature
+plt.figure()
+plt.plot(T_cool_values, T_values)
+plt.axvline(373, color='red', linestyle='--')
+plt.axvspan(373, 400, alpha=0.2, color='gray', label='Model extrapolation')
+plt.xlabel('Coolant Temperature (K)')
+plt.ylabel('Reactor Temperature (K)')
+plt.title('Reactor Temperaturre vs Coolant Temperature')
+plt.legend()
+plt.grid()
+plt.show()
+
+# Locating the maxiumum conversion
+mask = T_cool_values <= 373
+valid_temperatures = T_cool_values[mask]
+valid_conversions = np.array(X_values)[mask]
+i_max = np.argmax(valid_conversions)
+
+print(f'Maximum Conversion: {valid_conversions[i_max]:.3f}')
+print(f'Respective Coolant Temperature: {valid_temperatures[i_max]} K')
+
+# Initially, an increase in temperature favors the reaction through the
+# Arrhenius Equation. However, the reversible and exothermic reaction
+# causes the equilibrium constant and conversion to compete with the
+# positive aspects affecting conversion. This produces a maximum.
 
 # %% [markdown]
 # **Answer:**
@@ -222,7 +275,11 @@ print(f'Base case: X = {X0:.3f}, T = {T0:.1f} K')
 # convenient way to express that uncertainty?
 
 # %% [markdown]
-# **Answer:**
+# <!-- **At atmospheric pressure, water boils at 373K. Therefore, the model is not accurate, as it assumes a liquid coolant and not its phase changes.** -->
+#
+# <!-- **10^9.4 / 10^9.1 = 1.995. Therefore, increasing by log10_A will ALMOST double A, while decreasing it will ALMOST cut it in half.** -->
+#
+# <!-- **The logarithmic scale is convenient because it compresses wide ranges of values.** -->
 
 # %% [markdown]
 # ## Task 2. Running the model on a sample, and local sensitivities
@@ -253,14 +310,32 @@ print(f'First row: X = {X_first:.3f}, T = {T_first:.1f} K')
 # %%
 def run_model(sample):
     """Return one conversion and reactor temperature per row."""
-    # Loop over the rows, call the model, and collect its two outputs.
-    # Return the two collections as NumPy arrays.
+    X_values = []
+    T_values = []
 
+    for row in sample:
+        X, T = cstr_steady_state(*row)
+        X_values.append(X)
+        T_values.append(T)
 
-# Test the first five rows and time the first 1000 here.
+    return np.array(X_values), np.array(T_values)
+
+# Testing the first five rows
+X_test_five, T_test_five = run_model(test_sample[:5])
+print("Conversions:", X_test_five)
+print("Temperatures:", T_test_five)
+
+# Timing them
+start = time.perf_counter()
+run_model(test_sample[:1000])
+elapsed = time.perf_counter() - start
+
+print(f"1000 runs: {elapsed:.4f} seconds")
+print(f"10000 runs: {elapsed * 10:.4f} seconds")
+print(f"100000 runs: {elapsed * 100:.4f} seconds")
 
 # %% [markdown]
-# **Answer:**
+# <!-- **The execution times for 10,000 to 100,000 model runs were calculated by multiplying execution time for 1000 by 10 and 100.** -->
 
 # %% [markdown]
 # **(b) Local sensitivity.** At the base case, compute the normalised local sensitivity
@@ -280,9 +355,34 @@ def run_model(sample):
 # this measure? What does it say about `T_cool`?
 
 # %%
+delta = 0.01
+sensitivities = {}
+
+# Create the base case, increase/decrease by 1%, and then calculate sensitivity
+for name in problem['names']:
+    upper = base.copy()
+    lower = base.copy()
+    
+    upper[name] *= (1 + delta)
+    lower[name] *= (1 - delta)
+    
+    X_upper, _ = cstr_steady_state(**upper)
+    X_lower, _ = cstr_steady_state(**lower)
+
+    # Sensitivity (local version)
+    S = (np.log(X_upper) - np.log(X_lower)) / (2 * delta)
+    sensitivities[name] = S
+
+# Sensitivity Sorting (uses Absolute version)
+ranked = sorted(sensitivities.items(), key=lambda item: abs(item[1]), reverse=True)
+print(f"{'Input':<15} {'Sensitivity':>15}")
+print("-" * 30)
+
+for name, S in ranked:
+    print(f"{name:<15} {S:>15.4f}")
 
 # %% [markdown]
-# **Answer:**
+# <!-- **The input with the largest sensitivity value also has the greatest influence on conversion near the base. A low local sensitivity, like T_cool, indicates that the reactor is operating near a conversion maxiumum** -->
 
 # %% [markdown]
 # ## Task 3. Morris screening
@@ -304,11 +404,37 @@ from SALib.sample import morris as morris_sample
 from SALib.analyze import morris as morris_analyze
 from SALib.plotting import morris as morris_plot
 
-# your code here
+# Morris Sample
+morris_X = morris_sample.sample(problem, N=100, num_levels=4, seed=2026)
+print("Number of Model Runs:", len(morris_X))
+morris_Y, morris_T = run_model(morris_X)
+Mi = morris_analyze.analyze(problem, morris_X, morris_Y, num_levels=4, seed=2026)
+
+# Used AI for help on this line of code and the next few before the plotting
+order = np.argsort(Mi['mu_star'])[::-1]
+print(f"{'Input':<15} {'Mu':>10} {'Mu_star':>10} {'Sigma':>10}")
+
+for i in order:
+    print(f"{problem['names'][i]:<15} "
+          f"{Mi['mu'][i]:>10.4f} "
+          f"{Mi['mu_star'][i]:>10.4f} "
+          f"{Mi['sigma'][i]:>10.4f}")
+
+# Bar Plot
+fig, ax = plt.subplots(figsize=(8,5))
+morris_plot.horizontal_bar_plot(ax, Mi)
+plt.tight_layout()
+plt.show()
+
+# Covariance Plot
+fig, ax = plt.subplots(figsize=(8,5))
+morris_plot.covariance_plot(ax, Mi)
+plt.tight_layout()
+plt.show()
 
 
 # %% [markdown]
-# **Answer:**
+# <!-- **T_cool, T_feed, and Ea have the highest values, which shows that they have the greatest infleunce on conversion. The lowest values are W_stir, rho-cp, and area, meaning they are the best options for fixing. Also, all inputs a greater spread of effect than their average signed effect, showing that their effects will vary due to interactions among inputs.** -->
 
 # %% [markdown]
 # ## Task 4. Sobol indices
@@ -327,7 +453,26 @@ from SALib.plotting import morris as morris_plot
 # %%
 from SALib.analyze import sobol as sobol_analyze
 
-# your code here
+# Sobol Sample
+sobol_X = sobol_sample.sample(problem, N=1024, calc_second_order=True, seed=2026)
+print("Number of Model Runs:", len(sobol_X))
+
+sobol_Y, sobol_T = run_model(sobol_X)
+Si = sobol_analyze.analyze(problem, sobol_Y, calc_second_order=True, seed=2026)
+
+# Used AI again for this section
+order = np.argsort(Si['ST'])[::-1]
+
+print(f"{'Input':<12} {'S1':>10} {'ST':>10} {'95% Interval':>25}")
+
+for i in order:
+    lower = Si['ST'][i] - Si['ST_conf'][i]
+    upper = Si['ST'][i] + Si['ST_conf'][i]
+
+    print(f"{problem['names'][i]:<12} "
+          f"{Si['S1'][i]:>10.4f} "
+          f"{Si['ST'][i]:>10.4f} "
+          f"[{lower:.4f}, {upper:.4f}]")
 
 
 # %% [markdown]
@@ -343,6 +488,39 @@ from SALib.analyze import sobol as sobol_analyze
 #    What physical reason could make those two inputs interact?
 
 # %%
+# 1. The inputs ranked by ST are T_cool, T_feed, Ea, long10_A, tau, dH, C_feed,
+# U, area, dS, rho_cp, and W_stir. The Morris method was effective as it identified
+# the same six most influential inputs and required far fewer simulations than Sobol.
+
+# 2. T_cool had the largest gap at 0.217.
+gap = Si['ST'] - Si['S1']
+i_gap = np.argmax(gap)
+
+print("Largest ST - S1 Gap:")
+print(problem['names'][i_gap], gap[i_gap])
+
+# 3. T_cool is the best candidate because its local sensitivity can be small near
+# the maximum conversion, while its global sensitivity is high. This is because
+# conversion changes significantly across the entire coolant temperature range.
+
+# 4. The largest second-order interactions were between dH and tau. The interval
+# does it include zero, meaning the interaction cannot be distinguished from zero.
+# The physical reason for the interaction is that reaction enthalpy affects heat
+# generation and equilibrium, while residence time affects the extent of a reaction.
+S2 = Si['S2']
+i, j = np.unravel_index(np.nanargmax(S2), S2.shape)
+
+value = S2[i, j]
+conf = Si['S2_conf'][i, j]
+
+lower = value - conf
+upper = value + conf
+
+print("\nLargest Second-Order Interaction:")
+print(problem['names'][i], "and", problem['names'][j])
+print(f"S2 = {value:.4f}")
+print(f"95% Interval: [{lower:.4f}, {upper:.4f}]")
+print("Interval Includes Zero:", lower <= 0 <= upper)
 
 # %% [markdown]
 # **Answer:**
@@ -369,9 +547,41 @@ from SALib.analyze import sobol as sobol_analyze
 #    reduced model?
 
 # %%
+fixed = np.where(Si['ST'] < 0.03)[0]
+
+reduced = sobol_X.copy()
+
+for i in fixed:
+    name = problem['names'][i]
+    reduced[:, i] = base[name]
+    print(f"Fixed: {name} = {base[name]}")
+
+reduced_Y, reduced_T = run_model(reduced)
+
+plt.figure(figsize=(6, 6))
+plt.scatter(sobol_Y, reduced_Y, s=5, alpha=0.3)
+plt.plot([0, 1], [0, 1], 'r--', label='y = x')
+plt.xlabel('Full Model Conversion')
+plt.ylabel('Reduced Model Conversion')
+plt.title('Full vs Reduced Model')
+plt.legend()
+plt.grid()
+plt.show()
+
+# AI helped again with creating the Full vs Reduced Model
+agreement = 1 - np.sum((sobol_Y - reduced_Y)**2) / np.sum((sobol_Y - np.mean(sobol_Y))**2)
+estimated = 1 - np.sum(Si['ST'][fixed])
+print(f"Agreement Score: {agreement:.4f}")
+print(f"Estimated Agreement: {estimated:.4f}")
+
+difference = np.abs(sobol_Y - reduced_Y)
+i_max = np.argmax(difference)
+print(f"Largest Difference: {difference[i_max]:.4f}")
+print(f"Full Model Conversion: {sobol_Y[i_max]:.4f}")
+print(f"Reduced Model Conversion: {reduced_Y[i_max]:.4f}")
 
 # %% [markdown]
-# **Answer:**
+# <!-- **The inputs selected for fixing are U, area, dS, rho_cp, and W_stir, since their toal-order Sobol indices are below 0.03. Together, their esitimated agreeement score was 0.9099. The reduced model can be trusted if the agreement score is close to one and most points lik near the y = x line. ** -->
 
 # %% [markdown]
 # ## Task 6. What should you measure better? It depends how you run the reactor
@@ -393,6 +603,52 @@ from SALib.analyze import sobol as sobol_analyze
 # Keep the conversion for Sobol analysis.
 
 # %%
+names = ['log10_A', 'Ea', 'dH', 'dS', 'U', 'rho_cp']
+new_problem = {'num_vars': len(names), 'names': names, 'bounds': [problem['bounds'][problem['names'].index(name)] for name in names]}
+new_sample = sobol_sample.sample(new_problem, N=1024, calc_second_order=False, seed=2026)
+
+temperatures = [325, 350, 373]
+results = {}
+
+for temp in temperatures:
+    conversions = []
+    
+    for row in new_sample:
+        inputs = base.copy()
+        inputs['T_cool'] = temp
+        inputs.update(zip(names, row))
+        
+        X, T = cstr_steady_state(**inputs)
+        conversions.append(X)
+
+    new_Si = sobol_analyze.analyze(new_problem, np.array(conversions), calc_second_order=False, seed=2026)
+    results[temp] = new_Si['ST']
+
+# Used the enumerate command from class
+print(f"{'Input':<12} {'S1':>10} {'ST':>10} {'95% Interval':>25}")
+
+for i, name in enumerate(names):
+    print(f"{name:<12} "
+          f"{results[325][i]:>10.4f} "
+          f"{results[350][i]:>10.4f} "
+          f"{results[373][i]:>10.4f}")
+
+# %%
+X_array = np.array(X_values)
+valid = T_cool_values <= 373
+
+T_opt = T_cool_values[valid][np.argmax(X_array[valid])]
+X_opt = np.max(X_array[valid])
+
+T_lower = T_opt - 10
+X_lower = X_array[T_cool_values == T_lower][0]
+loss = (X_opt - X_lower) * 100
+
+print(f"Temperature: {T_opt} K")
+print(f"Conversion: {X_opt * 100:.2f}%")
+print(f"Lower Temperature: {T_lower} K")
+print(f"Lower Conversion: {X_lower * 100:.2f}%")
+print(f"Conversion Loss: {loss:.2f}")
 
 # %% [markdown]
 # **(b)** Which property would you prioritize for measurement with cold coolant? With coolant
@@ -400,7 +656,7 @@ from SALib.analyze import sobol as sobol_analyze
 # give the lowest measurement priority across these three settings?
 
 # %% [markdown]
-# **Answer:**
+# <!-- **At lower coolant temperatures, kinetic properties (activation energy, log10_A, and others) are expected to be the most influential. This is because conversion is limited by the reaction rate. Near boiling, thermodynamic properties (dH and dS) become more influential because the reaction approaches equilibrium. The lowest measurement priority should be the one with consistently low total-order sensitivity across all three temperatures.** -->
 
 # %% [markdown]
 # **(c)** Would you run the reactor at the coolant temperature that gave the highest conversion
@@ -409,7 +665,7 @@ from SALib.analyze import sobol as sobol_analyze
 # the coolant temperature 10 K from that optimum.
 
 # %% [markdown]
-# **Answer:**
+# <!-- **No, because water may boil near 373 K. As mentioned before the model does not reliably account for phase changes with the coolant. Another reason for caution is that uncertainties can shift certain properties, causing the predicted maximum to become less reliable** -->
 
 # %% [markdown]
 # ---
