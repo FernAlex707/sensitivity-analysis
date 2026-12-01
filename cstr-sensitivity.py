@@ -275,11 +275,11 @@ print(f'Respective Coolant Temperature: {valid_temperatures[i_max]} K')
 # convenient way to express that uncertainty?
 
 # %% [markdown]
-# <!-- **At atmospheric pressure, water boils at 373K. Therefore, the model is not accurate, as it assumes a liquid coolant and not its phase changes.** -->
+# **At atmospheric pressure, water boils at 373K. Therefore, the model is not accurate, as it assumes a liquid coolant and not its phase changes.** -->
 #
-# <!-- **10^9.4 / 10^9.1 = 1.995. Therefore, increasing by log10_A will ALMOST double A, while decreasing it will ALMOST cut it in half.** -->
+# **10^9.4 / 10^9.1 = 1.995. Therefore, increasing by log10_A will ALMOST double A, while decreasing it will ALMOST cut it in half.**
 #
-# <!-- **The logarithmic scale is convenient because it compresses wide ranges of values.** -->
+# **The logarithmic scale is convenient because it compresses wide ranges of values.**
 
 # %% [markdown]
 # ## Task 2. Running the model on a sample, and local sensitivities
@@ -335,7 +335,7 @@ print(f"10000 runs: {elapsed * 10:.4f} seconds")
 print(f"100000 runs: {elapsed * 100:.4f} seconds")
 
 # %% [markdown]
-# <!-- **The execution times for 10,000 to 100,000 model runs were calculated by multiplying execution time for 1000 by 10 and 100.** -->
+# **The execution times for 10,000 to 100,000 model runs were calculated by multiplying execution time for 1000 by 10 and 100.**
 
 # %% [markdown]
 # **(b) Local sensitivity.** At the base case, compute the normalised local sensitivity
@@ -382,7 +382,7 @@ for name, S in ranked:
     print(f"{name:<15} {S:>15.4f}")
 
 # %% [markdown]
-# <!-- **The input with the largest sensitivity value also has the greatest influence on conversion near the base. A low local sensitivity, like T_cool, indicates that the reactor is operating near a conversion maxiumum** -->
+# **The input with the largest sensitivity value also has the greatest influence on conversion near the base. A low local sensitivity, like T_cool, indicates that the reactor is operating near a conversion maxiumum**
 
 # %% [markdown]
 # ## Task 3. Morris screening
@@ -434,7 +434,7 @@ plt.show()
 
 
 # %% [markdown]
-# <!-- **T_cool, T_feed, and Ea have the highest values, which shows that they have the greatest infleunce on conversion. The lowest values are W_stir, rho-cp, and area, meaning they are the best options for fixing. Also, all inputs a greater spread of effect than their average signed effect, showing that their effects will vary due to interactions among inputs.** -->
+# **T_cool, T_feed, and Ea have the highest values, which shows that they have the greatest infleunce on conversion. The lowest values are W_stir, rho-cp, and area, meaning they are the best options for fixing. Also, all inputs a greater spread of effect than their average signed effect, showing that their effects will vary due to interactions among inputs.**
 
 # %% [markdown]
 # ## Task 4. Sobol indices
@@ -581,7 +581,7 @@ print(f"Full Model Conversion: {sobol_Y[i_max]:.4f}")
 print(f"Reduced Model Conversion: {reduced_Y[i_max]:.4f}")
 
 # %% [markdown]
-# <!-- **The inputs selected for fixing are U, area, dS, rho_cp, and W_stir, since their toal-order Sobol indices are below 0.03. Together, their esitimated agreeement score was 0.9099. The reduced model can be trusted if the agreement score is close to one and most points lik near the y = x line. ** -->
+# **The inputs selected for fixing are U, area, dS, rho_cp, and W_stir, since their toal-order Sobol indices are below 0.03. Together, their esitimated agreeement score was 0.9099. The reduced model can be trusted if the agreement score is close to one and most points lik near the y = x line. **
 
 # %% [markdown]
 # ## Task 6. What should you measure better? It depends how you run the reactor
@@ -665,7 +665,7 @@ print(f"Conversion Loss: {loss:.2f}")
 # the coolant temperature 10 K from that optimum.
 
 # %% [markdown]
-# <!-- **No, because water may boil near 373 K. As mentioned before the model does not reliably account for phase changes with the coolant. Another reason for caution is that uncertainties can shift certain properties, causing the predicted maximum to become less reliable** -->
+# **No, because water may boil near 373 K. As mentioned before the model does not reliably account for phase changes with the coolant. Another reason for caution is that uncertainties can shift certain properties, causing the predicted maximum to become less reliable**
 
 # %% [markdown]
 # ---
